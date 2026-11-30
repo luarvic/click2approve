@@ -48,6 +48,20 @@ public class AzureUserFileStorage : IUserFileStorage
         return response.Value.Content.ToArray();
     }
 
+    public async Task<byte[]> ReadRangeAsync(UserFile userFile, long offset, int length, CancellationToken cancellationToken)
+    {
+        if (userFile.StorageType != UserFileStorageType.Private)
+            throw new InvalidOperationException("Only private files support authenticated range reads.");
+
+        var container = await _private.Value.WaitAsync(cancellationToken);
+        var response = await container.GetBlobClient(GetPath(userFile)).DownloadStreamingAsync(
+            new BlobDownloadOptions { Range = new Azure.HttpRange(offset, length) }, cancellationToken);
+        await using var content = response.Value.Content;
+        var bytes = new byte[length];
+        await content.ReadExactlyAsync(bytes, cancellationToken);
+        return bytes;
+    }
+
     public Task DeleteAsync(UserFile userFile, CancellationToken cancellationToken) =>
         DeleteAsync(GetContainer(userFile.StorageType), userFile, cancellationToken);
 

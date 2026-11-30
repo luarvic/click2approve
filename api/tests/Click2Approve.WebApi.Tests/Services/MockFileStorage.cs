@@ -50,6 +50,12 @@ public class MockFileStorage : IUserFileStorage
         }
     }
 
+    public async Task<byte[]> ReadRangeAsync(UserFile userFile, long offset, int length, CancellationToken cancellationToken)
+    {
+        var bytes = await ReadAsync(userFile, cancellationToken);
+        return bytes.AsSpan(checked((int)offset), length).ToArray();
+    }
+
     public string GetPublicUrl(UserFile userFile)
     {
         return $"https://storage.example.test/{GetPath(userFile)}";

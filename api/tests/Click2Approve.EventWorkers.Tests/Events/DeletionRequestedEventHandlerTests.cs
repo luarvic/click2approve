@@ -193,6 +193,8 @@ public sealed class DeletionRequestedEventHandlerTests
         public string GetPublicUrl(UserFile userFile) => throw new NotSupportedException();
 
         public Task<byte[]> ReadAsync(UserFile userFile, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<byte[]> ReadRangeAsync(UserFile userFile, long offset, int length, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
 
         public Task SaveAsync(UserFile userFile, byte[] bytes, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
