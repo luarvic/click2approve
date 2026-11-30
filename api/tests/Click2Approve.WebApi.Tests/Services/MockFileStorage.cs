@@ -37,6 +37,9 @@ public class MockFileStorage : IUserFileStorage
         }
     }
 
+    public async Task<Stream> OpenReadAsync(UserFile userFile, CancellationToken cancellationToken) =>
+        new MemoryStream(await ReadAsync(userFile, cancellationToken), writable: false);
+
     public Task<byte[]> ReadAsync(UserFile userFile, CancellationToken cancellationToken)
     {
         try
@@ -48,12 +51,6 @@ public class MockFileStorage : IUserFileStorage
         {
             throw new Exception($"Unable to read file {userFile.Name}.", e);
         }
-    }
-
-    public async Task<byte[]> ReadRangeAsync(UserFile userFile, long offset, int length, CancellationToken cancellationToken)
-    {
-        var bytes = await ReadAsync(userFile, cancellationToken);
-        return bytes.AsSpan(checked((int)offset), length).ToArray();
     }
 
     public string GetPublicUrl(UserFile userFile)

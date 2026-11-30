@@ -38,28 +38,15 @@ public class AzureUserFileStorage : IUserFileStorage
 
     public async Task<byte[]> ReadAsync(UserFile userFile, CancellationToken cancellationToken)
     {
-        if (userFile.StorageType == UserFileStorageType.Public)
-        {
-            throw new InvalidOperationException("Public files cannot be read through private storage.");
-        }
-
-        var container = await _private.Value.WaitAsync(cancellationToken);
-        var response = await container.GetBlobClient(GetPath(userFile)).DownloadContentAsync(cancellationToken);
+        var blob = await GetPrivateBlobAsync(userFile, cancellationToken);
+        var response = await blob.DownloadContentAsync(cancellationToken);
         return response.Value.Content.ToArray();
     }
 
-    public async Task<byte[]> ReadRangeAsync(UserFile userFile, long offset, int length, CancellationToken cancellationToken)
+    public async Task<Stream> OpenReadAsync(UserFile userFile, CancellationToken cancellationToken)
     {
-        if (userFile.StorageType != UserFileStorageType.Private)
-            throw new InvalidOperationException("Only private files support authenticated range reads.");
-
-        var container = await _private.Value.WaitAsync(cancellationToken);
-        var response = await container.GetBlobClient(GetPath(userFile)).DownloadStreamingAsync(
-            new BlobDownloadOptions { Range = new Azure.HttpRange(offset, length) }, cancellationToken);
-        await using var content = response.Value.Content;
-        var bytes = new byte[length];
-        await content.ReadExactlyAsync(bytes, cancellationToken);
-        return bytes;
+        var blob = await GetPrivateBlobAsync(userFile, cancellationToken);
+        return await blob.OpenReadAsync(new BlobOpenReadOptions(allowModifications: false), cancellationToken);
     }
 
     public Task DeleteAsync(UserFile userFile, CancellationToken cancellationToken) =>
@@ -78,6 +65,14 @@ public class AzureUserFileStorage : IUserFileStorage
         return string.IsNullOrWhiteSpace(publicServiceUri)
             ? container.GetBlobClient(fileName).Uri.AbsoluteUri
             : UriHelpers.GetPublicFileUri(new Uri(publicServiceUri), container.Name, fileName).AbsoluteUri;
+    }
+
+    private async Task<BlobClient> GetPrivateBlobAsync(UserFile file, CancellationToken cancellationToken)
+    {
+        if (file.StorageType != UserFileStorageType.Private)
+            throw new InvalidOperationException("Only private files can be read through private storage.");
+        var container = await _private.Value.WaitAsync(cancellationToken);
+        return container.GetBlobClient(GetPath(file));
     }
 
     private static async Task DeleteAsync(

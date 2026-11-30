@@ -87,13 +87,35 @@ public class UserFileService(
         }
     }
 
+    /// <inheritdoc />
+    public async Task<UserFile> GetDownloadAttachmentAsync(AppUser user, AttachmentSource source, Guid parentId, Guid fileId,
+        CancellationToken cancellationToken)
+    {
+        return await (source switch
+        {
+            AttachmentSource.Request => _userFileRepository.GetApprovalRequestAttachmentForDownloadAsync(user, fileId, parentId, cancellationToken),
+            AttachmentSource.TaskRequestFile => _userFileRepository.GetApprovalRequestAttachmentForTaskDownloadAsync(user, fileId, parentId, cancellationToken),
+            AttachmentSource.TaskFile => _userFileRepository.GetApprovalRequestTaskAttachmentForDownloadAsync(user, fileId, parentId, cancellationToken),
+            _ => throw new BusinessRuleException("Unknown attachment source.")
+        }) ?? throw new NotFoundException("File was not found.");
+    }
+
+    /// <inheritdoc />
+    public async Task<(string Filename, Stream Content)> OpenDownloadAsync(AppUser user, AttachmentSource source,
+        Guid parentId, Guid fileId, CancellationToken cancellationToken)
+    {
+        var file = await GetDownloadAttachmentAsync(user, source, parentId, fileId, cancellationToken);
+        await PrepareDownloadAsync(file, cancellationToken);
+        return (file.Name, await _fileStorage.OpenReadAsync(file, cancellationToken));
+    }
+
     /// <summary>
     /// Downloads a file attached to an approval request the user can access.
     /// </summary>
     public async Task<(string Filename, byte[] Bytes)> DownloadApprovalRequestAttachmentAsync(AppUser user, Guid globalId, Guid approvalRequestGlobalId, CancellationToken cancellationToken)
     {
-        var userFile = await _userFileRepository.GetApprovalRequestAttachmentForDownloadAsync(user, globalId, approvalRequestGlobalId, cancellationToken)
-            ?? throw new NotFoundException("File was not found.");
+        var userFile = await GetDownloadAttachmentAsync(user, AttachmentSource.Request,
+            approvalRequestGlobalId, globalId, cancellationToken);
         return await ReadAsync(userFile, cancellationToken);
     }
 
@@ -106,12 +128,8 @@ public class UserFileService(
         Guid approvalRequestTaskGlobalId,
         CancellationToken cancellationToken)
     {
-        var userFile = await _userFileRepository.GetApprovalRequestAttachmentForTaskDownloadAsync(
-            user,
-            globalId,
-            approvalRequestTaskGlobalId,
-            cancellationToken)
-            ?? throw new NotFoundException("File was not found.");
+        var userFile = await GetDownloadAttachmentAsync(user, AttachmentSource.TaskRequestFile,
+            approvalRequestTaskGlobalId, globalId, cancellationToken);
         return await ReadAsync(userFile, cancellationToken);
     }
 
@@ -122,12 +140,8 @@ public class UserFileService(
         Guid approvalRequestTaskGlobalId,
         CancellationToken cancellationToken)
     {
-        var userFile = await _userFileRepository.GetApprovalRequestTaskAttachmentForDownloadAsync(
-            user,
-            globalId,
-            approvalRequestTaskGlobalId,
-            cancellationToken)
-            ?? throw new NotFoundException("File was not found.");
+        var userFile = await GetDownloadAttachmentAsync(user, AttachmentSource.TaskFile,
+            approvalRequestTaskGlobalId, globalId, cancellationToken);
         return await ReadAsync(userFile, cancellationToken);
     }
 
@@ -211,8 +225,11 @@ public class UserFileService(
         return [.. userFiles.Select(UserFileMapper.MapUserFile)];
     }
 
+    protected virtual Task PrepareDownloadAsync(UserFile file, CancellationToken cancellationToken) => Task.CompletedTask;
+
     protected virtual async Task<(string Filename, byte[] Bytes)> ReadAsync(UserFile userFile, CancellationToken cancellationToken)
     {
+        await PrepareDownloadAsync(userFile, cancellationToken);
         return
         (
             userFile.Name,

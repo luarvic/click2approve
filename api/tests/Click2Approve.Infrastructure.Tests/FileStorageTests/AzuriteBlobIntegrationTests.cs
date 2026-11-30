@@ -48,8 +48,13 @@ public sealed class AzuriteBlobIntegrationTests
         {
             await storage.SaveAsync(privateFile, bytes, default);
             Assert.Equal(bytes, await storage.ReadAsync(privateFile, default));
-            Assert.Equal(bytes[2..5], await storage.ReadRangeAsync(privateFile, 2, 3, default));
-            Assert.Equal(bytes[^1..], await storage.ReadRangeAsync(privateFile, 5, 1, default));
+            await using (var content = await storage.OpenReadAsync(privateFile, default))
+            {
+                var received = new byte[bytes.Length];
+                await content.ReadExactlyAsync(received);
+                Assert.Equal(bytes, received);
+            }
+            await Assert.ThrowsAsync<InvalidOperationException>(() => storage.OpenReadAsync(publicFile, default));
             Assert.Throws<InvalidOperationException>(() => storage.GetPublicUrl(privateFile));
             using var anonymous = new HttpClient();
             var privateUri = service.GetBlobContainerClient(privateName).GetBlobClient($"{privateFile.GlobalId}.txt").Uri;
