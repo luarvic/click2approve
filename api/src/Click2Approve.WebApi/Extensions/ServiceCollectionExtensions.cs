@@ -107,6 +107,13 @@ public static class ServiceCollectionExtensions
     /// <returns>The service collection.</returns>
     public static IServiceCollection AddSwagger(
         this IServiceCollection services,
+        params Assembly[] additionalDocumentationAssemblies) =>
+        services.AddSwagger("Enter your Identity access token.", additionalDocumentationAssemblies);
+
+    /// <summary>Registers Swagger with the bearer credentials supported by the consuming host.</summary>
+    public static IServiceCollection AddSwagger(
+        this IServiceCollection services,
+        string bearerDescription,
         params Assembly[] additionalDocumentationAssemblies)
     {
         services.AddSwaggerGen(options =>
@@ -123,7 +130,7 @@ public static class ServiceCollectionExtensions
                 Type = SecuritySchemeType.Http,
                 Scheme = "bearer",
                 BearerFormat = "Opaque token",
-                Description = "Authorization header using the Bearer scheme. Supports Identity access tokens and personal API tokens."
+                Description = bearerDescription
             });
             options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
             {
